@@ -31,7 +31,7 @@ public class AuthService {
         this.auditService = auditService;
         this.dummyPasswordHash = passwordEncoder.encode("timing-attack-mitigation");
     }
-
+    // Sengaja tidak @Transactional: audit LOGIN_FAILED harus tetap tersimpan walau method melempar 401
     public LoginResponse login(LoginRequest request) {
         Optional<Employee> found = employeeRepository.findByNip(request.nip());
         String hashToCheck = found.map(Employee::getPasswordHash).orElse(dummyPasswordHash);

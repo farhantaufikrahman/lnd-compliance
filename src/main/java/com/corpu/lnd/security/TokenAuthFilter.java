@@ -12,7 +12,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
-
+// tidak menggunakan @Component: didaftarkan manual di SecurityConfig agar tidak teregistrasi dua kali
 public class TokenAuthFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";

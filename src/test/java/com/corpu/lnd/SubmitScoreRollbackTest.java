@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 
 @SpringBootTest
 @ActiveProfiles("test")
+// Tidak menggunakan @Transactional di level test agar commit/rollback service benar-benar terjadi
 class SubmitScoreRollbackTest {
 
     @Autowired EnrollmentService enrollmentService;

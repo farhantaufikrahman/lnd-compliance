@@ -28,7 +28,8 @@ public class ComplianceService {
 
     @Transactional(readOnly = true)
     public ComplianceSummaryResponse getSummary(String nip, SessionUser caller) {
-        if (caller.role() != Role.LEARNING_ADMIN && !caller.nip().equals(nip)) {
+      // Cek kepemilikan sebelum cari NIP, agar EMPLOYEE tidak bisa menebak NIP mana yang ada (403 vs 404)  
+      if (caller.role() != Role.LEARNING_ADMIN && !caller.nip().equals(nip)) {
             throw ApiException.forbidden("Employees can only view their own compliance summary");
         }
         Employee employee = employeeRepository.findByNip(nip)
