@@ -59,7 +59,7 @@ pipeline {
                         export APP_IMAGE_TAG=${IMAGE_TAG}
                         export APP_HOST_PORT=${STAGING_APP_PORT}
                         export DB_HOST_PORT=5438
-                        export REDIS_HOST_PORT=6380
+                        export REDIS_HOST_PORT=6381
                         docker compose -p ${STACK} up -d --no-build --wait --wait-timeout 180
                     '''
                 }
