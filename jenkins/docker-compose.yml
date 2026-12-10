@@ -1,3 +1,4 @@
+name: lnd-jenkins
 services:
   jenkins:
     build: .
