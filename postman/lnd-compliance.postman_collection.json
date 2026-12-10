@@ -1,6 +1,6 @@
 {
   "info": {
-    "_postman_id": "12d39a67-9dcb-499a-825d-9699fc64ea5e",
+    "_postman_id": "b9dbc6f5-6d21-4914-a5b2-d389c91cf241",
     "name": "LnD Compliance API",
     "description": "Koleksi seluruh endpoint dan test case untuk prototipe REST API Mandatory Compliance Training & Certification (CorpU).\n\n**Tidak perlu input apa pun setelah import.** Request pertama otomatis mencari alamat aplikasi (8081 Docker, 8080 source, 8082 staging) dan memastikan data masih dalam kondisi awal. Token dan ID enrollment disimpan otomatis antar-request.\n\nJalankan seluruh collection lewat **Run collection** dengan urutan default. Jika data sudah pernah dipakai, run berhenti di request pertama dengan pesan untuk reset: `docker compose down -v` lalu `docker compose up -d`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
@@ -243,7 +243,7 @@
       ]
     },
     {
-      "name": "01 - Autentikasi",
+      "name": "01 - Login Pengguna",
       "description": "Endpoint #1 (login) beserta kasus gagal, validasi, dan akses tanpa token.",
       "item": [
         {
@@ -770,7 +770,7 @@
       ]
     },
     {
-      "name": "02 - Profil & Halaman Utama",
+      "name": "02 - Halaman Utama & Profil Pengguna",
       "description": "Endpoint #2 (home) dan #3 (profile).",
       "item": [
         {
@@ -926,11 +926,11 @@
       ]
     },
     {
-      "name": "03 - Metrik User Login (Redis)",
+      "name": "03 - Jumlah User Sedang Login Real-Time",
       "description": "Endpoint #4. Hanya LEARNING_ADMIN.",
       "item": [
         {
-          "name": "Metrik oleh EMPLOYEE -> 403",
+          "name": "Jumlah user login oleh EMPLOYEE -> 403",
           "event": [
             {
               "listen": "test",
@@ -972,7 +972,7 @@
           "response": []
         },
         {
-          "name": "Metrik oleh ADMIN -> 200 (4 user aktif)",
+          "name": "Jumlah user login oleh ADMIN -> 200 (4 user)",
           "event": [
             {
               "listen": "test",
@@ -1022,7 +1022,7 @@
       ]
     },
     {
-      "name": "04 - Ringkasan Kepatuhan (kondisi awal)",
+      "name": "04 - Ringkasan Kepatuhan Karyawan (kondisi awal)",
       "description": "Endpoint #7 sebelum ada enrollment baru.",
       "item": [
         {
@@ -1261,7 +1261,7 @@
       ]
     },
     {
-      "name": "05 - Pendaftaran Pelatihan",
+      "name": "05 - Mendaftarkan Karyawan ke Pelatihan",
       "description": "Endpoint #5. Hanya LEARNING_ADMIN.",
       "item": [
         {
@@ -1609,7 +1609,7 @@
           "response": []
         },
         {
-          "name": "Recertification EMP003 (sertifikat expired) -> 201",
+          "name": "Recertification EMP003 (sertifikat kedaluwarsa) -> 201, enrollment baru ASSIGNED",
           "event": [
             {
               "listen": "test",
@@ -1671,7 +1671,7 @@
       ]
     },
     {
-      "name": "06 - Pengiriman Nilai",
+      "name": "06 - Mengirimkan Nilai Akhir Pelatihan",
       "description": "Endpoint #6. Hanya EMPLOYEE pemilik enrollment. Perubahan enrollment + AuditLog dalam satu transaksi.",
       "item": [
         {
@@ -2206,8 +2206,8 @@
       ]
     },
     {
-      "name": "07 - Ringkasan Kepatuhan (setelah lulus)",
-      "description": "Memastikan hasil submit-score tercermin di compliance summary dan halaman utama.",
+      "name": "07 - Ringkasan Kepatuhan Karyawan (setelah lulus)",
+      "description": "Memastikan hasil submit-score tercermin di ringkasan kepatuhan karyawan dan halaman utama.",
       "item": [
         {
           "name": "EMP001 sekarang COMPLIANT",
@@ -2442,8 +2442,8 @@
       ]
     },
     {
-      "name": "09 - Siklus Sesi (Redis)",
-      "description": "Single active session, logout, dan akurasi counter user aktif.",
+      "name": "09 - Sesi Aktif & Logout",
+      "description": "Satu sesi aktif per pengguna, logout, dan akurasi jumlah user yang sedang login.",
       "item": [
         {
           "name": "Login ulang EMP001 (token baru)",
@@ -2662,7 +2662,7 @@
           "response": []
         },
         {
-          "name": "Counter user aktif berkurang satu",
+          "name": "Jumlah user sedang login berkurang satu",
           "event": [
             {
               "listen": "test",
