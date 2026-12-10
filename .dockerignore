@@ -1,4 +1,5 @@
 target/
+jenkins/
 .git/
 .idea/
 .vscode/
