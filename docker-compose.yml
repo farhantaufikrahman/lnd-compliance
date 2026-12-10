@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:17-alpine
-    container_name: lnd-postgres
+    container_name: ${STACK_NAME:-lnd}-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-lnd}
@@ -19,10 +19,10 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: lnd-redis
+    container_name: ${STACK_NAME:-lnd}-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "${REDIS_HOST_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -33,8 +33,8 @@ services:
     build:
       context: .
       target: runtime
-    image: lnd-compliance:latest
-    container_name: lnd-app
+    image: lnd-compliance:${APP_IMAGE_TAG:-latest}
+    container_name: ${STACK_NAME:-lnd}-app
     restart: unless-stopped
     depends_on:
       postgres:
