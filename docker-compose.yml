@@ -2,12 +2,13 @@ services:
   postgres:
     image: postgres:17-alpine
     container_name: lnd-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-lnd}
       POSTGRES_USER: ${DB_USER:-lnd}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-lnd_secret}
     ports:
-      - "5437:5432"
+      - "${DB_HOST_PORT:-5437}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -19,6 +20,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: lnd-redis
+    restart: unless-stopped
     ports:
       - "6379:6379"
     healthcheck:
@@ -26,6 +28,36 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  app:
+    build:
+      context: .
+      target: runtime
+    image: lnd-compliance:latest
+    container_name: lnd-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-lnd}
+      DB_USER: ${DB_USER:-lnd}
+      DB_PASSWORD: ${DB_PASSWORD:-lnd_secret}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      LOGGING_LEVEL_ORG_HIBERNATE_SQL: info
+    ports:
+      - "${APP_HOST_PORT:-8081}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
 
 volumes:
   pgdata:
