@@ -1,0 +1,2762 @@
+{
+  "info": {
+    "_postman_id": "12d39a67-9dcb-499a-825d-9699fc64ea5e",
+    "name": "LnD Compliance API",
+    "description": "Koleksi seluruh endpoint dan test case untuk prototipe REST API Mandatory Compliance Training & Certification (CorpU).\n\n**Tidak perlu input apa pun setelah import.** Request pertama otomatis mencari alamat aplikasi (8081 Docker, 8080 source, 8082 staging) dan memastikan data masih dalam kondisi awal. Token dan ID enrollment disimpan otomatis antar-request.\n\nJalankan seluruh collection lewat **Run collection** dengan urutan default. Jika data sudah pernah dipakai, run berhenti di request pertama dengan pesan untuk reset: `docker compose down -v` lalu `docker compose up -d`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Pengujian manual (Send satu per satu): login otomatis jika token kosong atau sudah idle > 14 menit (TTL sesi 15 menit)",
+          "",
+          "const LOGIN_USERS = { adminToken: \"ADM001\", emp1Token: \"EMP001\", emp2Token: \"EMP002\", emp3Token: \"EMP003\" };",
+          "function tokenVarOf(req) {",
+          "    if (!req.auth || req.auth.type !== \"bearer\" || typeof req.auth.parameters !== \"function\") { return null; }",
+          "    const raw = req.auth.parameters().get(\"token\");",
+          "    const m = raw ? String(raw).match(/^\\{\\{(\\w+)\\}\\}$/) : null;",
+          "    return m ? m[1] : null;",
+          "}",
+          "const tokenVar = tokenVarOf(pm.request);",
+          "",
+          "if (tokenVar && LOGIN_USERS[tokenVar]) {",
+          "    const token = pm.collectionVariables.get(tokenVar);",
+          "    const usedAt = parseInt(pm.collectionVariables.get(tokenVar + \"UsedAt\") || \"0\", 10);",
+          "    if (!token || Date.now() - usedAt > 14 * 60 * 1000) {",
+          "        pm.sendRequest({",
+          "            url: pm.collectionVariables.get(\"baseUrl\") + \"/api/auth/login\",",
+          "            method: \"POST\",",
+          "            header: [{ key: \"Content-Type\", value: \"application/json\" }],",
+          "            body: { mode: \"raw\", raw: JSON.stringify({ nip: LOGIN_USERS[tokenVar], password: pm.collectionVariables.get(\"password\") }) }",
+          "        }, (err, res) => {",
+          "            if (!err && res.code === 200) {",
+          "                pm.collectionVariables.set(tokenVar, res.json().token);",
+          "                pm.collectionVariables.set(tokenVar + \"UsedAt\", String(Date.now()));",
+          "                console.log(\"Token \" + tokenVar + \" diperbarui otomatis (login \" + LOGIN_USERS[tokenVar] + \")\");",
+          "            }",
+          "        });",
+          "    }",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Berlaku untuk SEMUA request di collection ini",
+          "const code = pm.response.code;",
+          "if (code >= 400) {",
+          "    pm.test(\"[global] Body error memakai format ErrorResponse standar\", () => {",
+          "        const b = pm.response.json();",
+          "        pm.expect(b).to.have.all.keys(\"timestamp\", \"status\", \"error\", \"message\", \"path\");",
+          "        pm.expect(b.status).to.eql(code);",
+          "    });",
+          "}",
+          "pm.test(\"[global] Waktu respons di bawah 3 detik\", () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+          "",
+          "const LOGIN_USERS = { adminToken: \"ADM001\", emp1Token: \"EMP001\", emp2Token: \"EMP002\", emp3Token: \"EMP003\" };",
+          "function tokenVarOf(req) {",
+          "    if (!req.auth || req.auth.type !== \"bearer\" || typeof req.auth.parameters !== \"function\") { return null; }",
+          "    const raw = req.auth.parameters().get(\"token\");",
+          "    const m = raw ? String(raw).match(/^\\{\\{(\\w+)\\}\\}$/) : null;",
+          "    return m ? m[1] : null;",
+          "}",
+          "const tokenVar = tokenVarOf(pm.request);",
+          "",
+          "// Setiap request sukses memperpanjang sesi di server (sliding TTL), jadi catat waktunya",
+          "if (tokenVar && LOGIN_USERS[tokenVar] && pm.response.code !== 401) {",
+          "    pm.collectionVariables.set(tokenVar + \"UsedAt\", String(Date.now()));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "password",
+      "value": "Password123!"
+    },
+    {
+      "key": "invalidToken",
+      "value": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "adminTokenUsedAt",
+      "value": ""
+    },
+    {
+      "key": "emp1Token",
+      "value": ""
+    },
+    {
+      "key": "emp1TokenUsedAt",
+      "value": ""
+    },
+    {
+      "key": "emp1TokenNew",
+      "value": ""
+    },
+    {
+      "key": "emp2Token",
+      "value": ""
+    },
+    {
+      "key": "emp2TokenUsedAt",
+      "value": ""
+    },
+    {
+      "key": "emp3Token",
+      "value": ""
+    },
+    {
+      "key": "emp3TokenUsedAt",
+      "value": ""
+    },
+    {
+      "key": "loginErrorMessage",
+      "value": ""
+    },
+    {
+      "key": "activeUsersBefore",
+      "value": ""
+    },
+    {
+      "key": "enrollmentId",
+      "value": ""
+    },
+    {
+      "key": "recertEnrollmentId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Persiapan",
+      "description": "Deteksi otomatis alamat aplikasi dan pengecekan data awal. Tidak perlu input apa pun.",
+      "item": [
+        {
+          "name": "Health check + deteksi alamat + cek data awal",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Deteksi otomatis alamat aplikasi: nilai baseUrl saat ini, lalu 8081 (Docker), 8080 (source), 8082 (staging)",
+                  "const candidates = [pm.collectionVariables.get(\"baseUrl\"), \"http://localhost:8081\", \"http://localhost:8080\", \"http://localhost:8082\"]",
+                  "    .filter((v, i, a) => v && a.indexOf(v) === i);",
+                  "function probe(i) {",
+                  "    if (i >= candidates.length) {",
+                  "        console.warn(\"Aplikasi tidak ditemukan di: \" + candidates.join(\", \"));",
+                  "        return;",
+                  "    }",
+                  "    pm.sendRequest({ url: candidates[i] + \"/actuator/health\", method: \"GET\" }, (err, res) => {",
+                  "        if (!err && res && res.code === 200) {",
+                  "            pm.collectionVariables.set(\"baseUrl\", candidates[i]);",
+                  "            console.log(\"baseUrl terdeteksi: \" + candidates[i]);",
+                  "        } else {",
+                  "            probe(i + 1);",
+                  "        }",
+                  "    });",
+                  "}",
+                  "probe(0);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Status aplikasi UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));",
+                  "",
+                  "// Cek data masih dalam kondisi awal (seed). Jika tidak, hentikan run agar tidak muncul puluhan kegagalan palsu.",
+                  "function stopRun() {",
+                  "    if (pm.execution && typeof pm.execution.setNextRequest === \"function\") { pm.execution.setNextRequest(null); }",
+                  "    else { postman.setNextRequest(null); }",
+                  "}",
+                  "const base = pm.collectionVariables.get(\"baseUrl\");",
+                  "pm.sendRequest({",
+                  "    url: base + \"/api/auth/login\",",
+                  "    method: \"POST\",",
+                  "    header: [{ key: \"Content-Type\", value: \"application/json\" }],",
+                  "    body: { mode: \"raw\", raw: JSON.stringify({ nip: \"ADM001\", password: pm.collectionVariables.get(\"password\") }) }",
+                  "}, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "        pm.test(\"Login admin untuk cek data awal\", () => pm.expect.fail(\"Login ADM001 gagal, periksa aplikasi dan data seed\"));",
+                  "        stopRun();",
+                  "        return;",
+                  "    }",
+                  "    pm.sendRequest({",
+                  "        url: base + \"/api/employees/EMP001/compliance-summary\",",
+                  "        method: \"GET\",",
+                  "        header: [{ key: \"Authorization\", value: \"Bearer \" + res.json().token }]",
+                  "    }, (err2, res2) => {",
+                  "        const fresh = !err2 && res2.code === 200 && res2.json().items[0].status === \"NOT_ASSIGNED\";",
+                  "        pm.test(\"Data dalam kondisi awal (seed)\", () => {",
+                  "            pm.expect(fresh, \"Data sudah pernah dipakai. Reset dulu: docker compose down -v lalu docker compose up -d\").to.be.true;",
+                  "        });",
+                  "        if (!fresh) { stopRun(); }",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            },
+            "description": "Mencari aplikasi di baseUrl, 8081, 8080, lalu 8082. Setelah itu memastikan data masih kondisi awal; jika tidak, run dihentikan dengan pesan cara reset."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "01 - Autentikasi",
+      "description": "Endpoint #1 (login) beserta kasus gagal, validasi, dan akses tanpa token.",
+      "item": [
+        {
+          "name": "Login ADM001 (LEARNING_ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Mengembalikan token Bearer beserta nip, name, role\", () => {",
+                  "    pm.expect(b.token).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(b.tokenType).to.eql(\"Bearer\");",
+                  "    pm.expect(b.expiresInSeconds).to.eql(900);",
+                  "    pm.expect(b.nip).to.eql(\"ADM001\");",
+                  "    pm.expect(b.name).to.eql(\"Admin CorpU\");",
+                  "    pm.expect(b.role).to.eql(\"LEARNING_ADMIN\");",
+                  "});",
+                  "pm.test(\"Tidak mengekspos passwordHash\", () => pm.expect(pm.response.text()).to.not.include(\"passwordHash\"));",
+                  "pm.collectionVariables.set(\"adminToken\", b.token);",
+                  "pm.collectionVariables.set(\"adminTokenUsedAt\", String(Date.now()));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Login sebagai ADM001. Token disimpan ke variabel `adminToken`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nip\": \"ADM001\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login EMP001 (EMPLOYEE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Mengembalikan token Bearer beserta nip, name, role\", () => {",
+                  "    pm.expect(b.token).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(b.tokenType).to.eql(\"Bearer\");",
+                  "    pm.expect(b.expiresInSeconds).to.eql(900);",
+                  "    pm.expect(b.nip).to.eql(\"EMP001\");",
+                  "    pm.expect(b.name).to.eql(\"Budi Santoso\");",
+                  "    pm.expect(b.role).to.eql(\"EMPLOYEE\");",
+                  "});",
+                  "pm.test(\"Tidak mengekspos passwordHash\", () => pm.expect(pm.response.text()).to.not.include(\"passwordHash\"));",
+                  "pm.collectionVariables.set(\"emp1Token\", b.token);",
+                  "pm.collectionVariables.set(\"emp1TokenUsedAt\", String(Date.now()));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Login sebagai EMP001. Token disimpan ke variabel `emp1Token`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nip\": \"EMP001\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login EMP002 (EMPLOYEE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Mengembalikan token Bearer beserta nip, name, role\", () => {",
+                  "    pm.expect(b.token).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(b.tokenType).to.eql(\"Bearer\");",
+                  "    pm.expect(b.expiresInSeconds).to.eql(900);",
+                  "    pm.expect(b.nip).to.eql(\"EMP002\");",
+                  "    pm.expect(b.name).to.eql(\"Siti Rahayu\");",
+                  "    pm.expect(b.role).to.eql(\"EMPLOYEE\");",
+                  "});",
+                  "pm.test(\"Tidak mengekspos passwordHash\", () => pm.expect(pm.response.text()).to.not.include(\"passwordHash\"));",
+                  "pm.collectionVariables.set(\"emp2Token\", b.token);",
+                  "pm.collectionVariables.set(\"emp2TokenUsedAt\", String(Date.now()));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Login sebagai EMP002. Token disimpan ke variabel `emp2Token`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nip\": \"EMP002\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login EMP003 (EMPLOYEE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Mengembalikan token Bearer beserta nip, name, role\", () => {",
+                  "    pm.expect(b.token).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(b.tokenType).to.eql(\"Bearer\");",
+                  "    pm.expect(b.expiresInSeconds).to.eql(900);",
+                  "    pm.expect(b.nip).to.eql(\"EMP003\");",
+                  "    pm.expect(b.name).to.eql(\"Andi Wijaya\");",
+                  "    pm.expect(b.role).to.eql(\"EMPLOYEE\");",
+                  "});",
+                  "pm.test(\"Tidak mengekspos passwordHash\", () => pm.expect(pm.response.text()).to.not.include(\"passwordHash\"));",
+                  "pm.collectionVariables.set(\"emp3Token\", b.token);",
+                  "pm.collectionVariables.set(\"emp3TokenUsedAt\", String(Date.now()));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Login sebagai EMP003. Token disimpan ke variabel `emp3Token`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nip\": \"EMP003\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login password salah -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"Invalid NIP or password\"));",
+                  "",
+                  "pm.collectionVariables.set(\"loginErrorMessage\", pm.response.json().message);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nip\": \"EMP001\",\n  \"password\": \"salah\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login NIP tidak terdaftar -> 401 (pesan identik)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  "",
+                  "pm.test(\"Pesan identik dengan kasus password salah (tidak membocorkan mana yang salah)\", () => {",
+                  "    pm.expect(pm.response.json().message).to.eql(pm.collectionVariables.get(\"loginErrorMessage\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nip\": \"TIDAKADA\",\n  \"password\": \"apapun\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login field kosong -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"Menyebutkan field yang tidak valid\", () => {",
+                  "    const m = pm.response.json().message;",
+                  "    pm.expect(m).to.include(\"nip: is required\");",
+                  "    pm.expect(m).to.include(\"password: is required\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nip\": \"\",\n  \"password\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login JSON rusak -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"Malformed or missing JSON request body\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nip\": \"EMP001\",",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Akses endpoint terproteksi tanpa token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"Authentication required\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "profile"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Akses dengan token tidak valid -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"Authentication required\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{invalidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "profile"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 - Profil & Halaman Utama",
+      "description": "Endpoint #2 (home) dan #3 (profile).",
+      "item": [
+        {
+          "name": "Profil EMP001",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Berisi nip, name, email, department, role\", () => {",
+                  "    pm.expect(b.nip).to.eql(\"EMP001\");",
+                  "    pm.expect(b.name).to.eql(\"Budi Santoso\");",
+                  "    pm.expect(b.email).to.eql(\"budi@corpu.co.id\");",
+                  "    pm.expect(b.department).to.eql(\"Treasury\");",
+                  "    pm.expect(b.role).to.eql(\"EMPLOYEE\");",
+                  "});",
+                  "pm.test(\"Status sesi aktif dengan sisa TTL\", () => {",
+                  "    pm.expect(b.session.active).to.eql(true);",
+                  "    pm.expect(b.session.expiresInSeconds).to.be.within(1, 900);",
+                  "});",
+                  "pm.test(\"Tidak mengekspos passwordHash\", () => pm.expect(pm.response.text()).to.not.include(\"passwordHash\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "profile"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Halaman utama EMP001 (tanpa detail monitoring)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Sapaan memuat nama karyawan\", () => pm.expect(b.greeting).to.include(\"Budi Santoso\"));",
+                  "pm.test(\"Ringkasan kepatuhan: NON_COMPLIANT, 1 kursus wajib pending\", () => {",
+                  "    pm.expect(b.compliance.status).to.eql(\"NON_COMPLIANT\");",
+                  "    pm.expect(b.compliance.totalMandatory).to.eql(1);",
+                  "    pm.expect(b.compliance.completed).to.eql(0);",
+                  "    pm.expect(b.compliance.expired).to.eql(0);",
+                  "    pm.expect(b.compliance.pending).to.eql(1);",
+                  "});",
+                  "pm.test(\"Menampilkan jumlah user aktif dari Redis\", () => pm.expect(b.activeUsers).to.be.at.least(1));",
+                  "pm.test(\"EMPLOYEE tidak menerima activeUsersDetail\", () => pm.expect(b).to.not.have.property(\"activeUsersDetail\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/home",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "home"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Halaman utama ADM001 (dengan detail monitoring)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"LEARNING_ADMIN menerima activeUsersDetail\", () => {",
+                  "    pm.expect(b).to.have.property(\"activeUsersDetail\");",
+                  "    pm.expect(b.activeUsersDetail.windowMinutes).to.eql(15);",
+                  "    pm.expect(b.activeUsersDetail.retrievedAt).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/home",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "home"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 - Metrik User Login (Redis)",
+      "description": "Endpoint #4. Hanya LEARNING_ADMIN.",
+      "item": [
+        {
+          "name": "Metrik oleh EMPLOYEE -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"You do not have permission\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/logged-in-users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "logged-in-users"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Metrik oleh ADMIN -> 200 (4 user aktif)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Empat user unik sedang login\", () => pm.expect(b.activeUsers).to.eql(4));",
+                  "pm.test(\"Menyertakan window TTL dan waktu pengambilan\", () => {",
+                  "    pm.expect(b.windowMinutes).to.eql(15);",
+                  "    pm.expect(b.retrievedAt).to.be.a(\"string\");",
+                  "});",
+                  "pm.collectionVariables.set(\"activeUsersBefore\", b.activeUsers);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/logged-in-users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "logged-in-users"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 - Ringkasan Kepatuhan (kondisi awal)",
+      "description": "Endpoint #7 sebelum ada enrollment baru.",
+      "item": [
+        {
+          "name": "EMP003 melihat miliknya -> EXPIRED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"COMPLETED yang sudah lewat expiredAt ditandai EXPIRED\", () => {",
+                  "    pm.expect(b.items[0].courseCode).to.eql(\"APU-PPT-2026\");",
+                  "    pm.expect(b.items[0].status).to.eql(\"EXPIRED\");",
+                  "});",
+                  "pm.test(\"Status keseluruhan NON_COMPLIANT, expired = 1\", () => {",
+                  "    pm.expect(b.overview.status).to.eql(\"NON_COMPLIANT\");",
+                  "    pm.expect(b.overview.expired).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp3Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/EMP003/compliance-summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "EMP003",
+                "compliance-summary"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "EMP001 melihat milik EMP003 -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"only view their own\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/EMP003/compliance-summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "EMP003",
+                "compliance-summary"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "EMP001 melihat NIP tidak terdaftar -> 403 (bukan 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"only view their own\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/TIDAKADA/compliance-summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "TIDAKADA",
+                "compliance-summary"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "ADMIN melihat EMP002 -> NOT_ASSIGNED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Hanya kursus wajib yang ditampilkan (SOFT-COMM-101 tidak muncul)\", () => {",
+                  "    pm.expect(b.items).to.have.lengthOf(1);",
+                  "    pm.expect(b.items[0].courseCode).to.eql(\"APU-PPT-2026\");",
+                  "});",
+                  "pm.test(\"Kursus wajib yang belum di-assign berstatus NOT_ASSIGNED\", () => {",
+                  "    pm.expect(b.items[0].status).to.eql(\"NOT_ASSIGNED\");",
+                  "    pm.expect(b.items[0].enrollmentId).to.eql(null);",
+                  "    pm.expect(b.overview.status).to.eql(\"NON_COMPLIANT\");",
+                  "    pm.expect(b.overview.pending).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/EMP002/compliance-summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "EMP002",
+                "compliance-summary"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "ADMIN melihat NIP tidak terdaftar -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"Employee not found\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/TIDAKADA/compliance-summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "TIDAKADA",
+                "compliance-summary"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05 - Pendaftaran Pelatihan",
+      "description": "Endpoint #5. Hanya LEARNING_ADMIN.",
+      "item": [
+        {
+          "name": "EMPLOYEE mencoba enroll -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"You do not have permission\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeNip\": \"EMP001\",\n  \"courseCode\": \"APU-PPT-2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Enroll body kosong -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test(\"Menyebutkan field yang tidak valid\", () => {",
+                  "    const m = pm.response.json().message;",
+                  "    pm.expect(m).to.include(\"employeeNip: is required\");",
+                  "    pm.expect(m).to.include(\"courseCode: is required\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeNip\": \"\",\n  \"courseCode\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Enroll NIP tidak terdaftar -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"Employee not found\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeNip\": \"TIDAKADA\",\n  \"courseCode\": \"APU-PPT-2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Enroll kursus tidak terdaftar -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"Course not found\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeNip\": \"EMP001\",\n  \"courseCode\": \"TIDAKADA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ADMIN enroll EMP001 -> 201 ASSIGNED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Enrollment baru berstatus ASSIGNED tanpa nilai\", () => {",
+                  "    pm.expect(b.id).to.be.a(\"number\");",
+                  "    pm.expect(b.employeeNip).to.eql(\"EMP001\");",
+                  "    pm.expect(b.courseCode).to.eql(\"APU-PPT-2026\");",
+                  "    pm.expect(b.status).to.eql(\"ASSIGNED\");",
+                  "    pm.expect(b.score).to.eql(null);",
+                  "    pm.expect(b.passingScore).to.eql(80);",
+                  "});",
+                  "pm.collectionVariables.set(\"enrollmentId\", b.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeNip\": \"EMP001\",\n  \"courseCode\": \"APU-PPT-2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Enroll ulang saat masih aktif -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"already has an active enrollment\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeNip\": \"EMP001\",\n  \"courseCode\": \"APU-PPT-2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Recertification EMP003 (sertifikat expired) -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201 (enroll ulang diizinkan setelah sertifikat kedaluwarsa)\", () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Enrollment baru EMP003 berstatus ASSIGNED\", () => {",
+                  "    pm.expect(b.employeeNip).to.eql(\"EMP003\");",
+                  "    pm.expect(b.status).to.eql(\"ASSIGNED\");",
+                  "});",
+                  "pm.collectionVariables.set(\"recertEnrollmentId\", b.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeNip\": \"EMP003\",\n  \"courseCode\": \"APU-PPT-2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "06 - Pengiriman Nilai",
+      "description": "Endpoint #6. Hanya EMPLOYEE pemilik enrollment. Perubahan enrollment + AuditLog dalam satu transaksi.",
+      "item": [
+        {
+          "name": "EMP002 submit ke enrollment milik EMP001 -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"your own enrollment\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp2Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments/{{enrollmentId}}/submit-score",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments",
+                "{{enrollmentId}}",
+                "submit-score"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 90\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ADMIN submit nilai -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"You do not have permission\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments/{{enrollmentId}}/submit-score",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments",
+                "{{enrollmentId}}",
+                "submit-score"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 90\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Nilai di luar 0-100 -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"score: must be between 0 and 100\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments/{{enrollmentId}}/submit-score",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments",
+                "{{enrollmentId}}",
+                "submit-score"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 150\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Nilai kosong -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"score: is required\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments/{{enrollmentId}}/submit-score",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments",
+                "{{enrollmentId}}",
+                "submit-score"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ID enrollment bukan angka -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"Invalid value for parameter 'id'\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments/abc/submit-score",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments",
+                "abc",
+                "submit-score"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 90\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Enrollment tidak ditemukan -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"Enrollment not found\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments/999999/submit-score",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments",
+                "999999",
+                "submit-score"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 90\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Nilai 70 (di bawah passing 80) -> IN_PROGRESS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Status IN_PROGRESS, nilai tersimpan, belum ada masa berlaku\", () => {",
+                  "    pm.expect(b.status).to.eql(\"IN_PROGRESS\");",
+                  "    pm.expect(b.score).to.eql(70);",
+                  "    pm.expect(b.completedAt).to.eql(null);",
+                  "    pm.expect(b.expiredAt).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments/{{enrollmentId}}/submit-score",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments",
+                "{{enrollmentId}}",
+                "submit-score"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 70\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Nilai 85 (lulus) -> COMPLETED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Status COMPLETED dengan completedAt terisi\", () => {",
+                  "    pm.expect(b.status).to.eql(\"COMPLETED\");",
+                  "    pm.expect(b.score).to.eql(85);",
+                  "    pm.expect(b.completedAt).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"expiredAt = completedAt + validityMonths (12 bulan)\", () => {",
+                  "    const c = b.completedAt, e = b.expiredAt;",
+                  "    pm.expect(parseInt(e.substring(0, 4), 10)).to.eql(parseInt(c.substring(0, 4), 10) + 1);",
+                  "    pm.expect(e.substring(4)).to.eql(c.substring(4));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments/{{enrollmentId}}/submit-score",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments",
+                "{{enrollmentId}}",
+                "submit-score"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 85\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Submit ulang setelah COMPLETED -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"already COMPLETED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments/{{enrollmentId}}/submit-score",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments",
+                "{{enrollmentId}}",
+                "submit-score"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 99\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "07 - Ringkasan Kepatuhan (setelah lulus)",
+      "description": "Memastikan hasil submit-score tercermin di compliance summary dan halaman utama.",
+      "item": [
+        {
+          "name": "EMP001 sekarang COMPLIANT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Status keseluruhan COMPLIANT\", () => {",
+                  "    pm.expect(b.overview.status).to.eql(\"COMPLIANT\");",
+                  "    pm.expect(b.overview.completed).to.eql(1);",
+                  "    pm.expect(b.overview.pending).to.eql(0);",
+                  "});",
+                  "pm.test(\"Item merujuk enrollment yang baru diselesaikan\", () => {",
+                  "    pm.expect(b.items[0].status).to.eql(\"COMPLETED\");",
+                  "    pm.expect(String(b.items[0].enrollmentId)).to.eql(String(pm.collectionVariables.get(\"enrollmentId\")));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/EMP001/compliance-summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "EMP001",
+                "compliance-summary"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Halaman utama EMP001 ikut COMPLIANT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Ringkasan kepatuhan di home COMPLIANT\", () => pm.expect(pm.response.json().compliance.status).to.eql(\"COMPLIANT\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/home",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "home"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "EMP003 memakai enrollment terbaru (ASSIGNED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Enrollment recertification (terbaru) yang dipakai, bukan yang expired\", () => {",
+                  "    pm.expect(String(b.items[0].enrollmentId)).to.eql(String(pm.collectionVariables.get(\"recertEnrollmentId\")));",
+                  "    pm.expect(b.items[0].status).to.eql(\"ASSIGNED\");",
+                  "    pm.expect(b.overview.expired).to.eql(0);",
+                  "    pm.expect(b.overview.pending).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp3Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/EMP003/compliance-summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "EMP003",
+                "compliance-summary"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "08 - Format Error",
+      "description": "Semua error memakai format ErrorResponse yang sama.",
+      "item": [
+        {
+          "name": "Path tidak terdaftar -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"Resource not found\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp2Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tidak-ada",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tidak-ada"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Method tidak didukung -> 405",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 405\", () => pm.response.to.have.status(405));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"is not supported\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/enrollments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "enrollments"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "09 - Siklus Sesi (Redis)",
+      "description": "Single active session, logout, dan akurasi counter user aktif.",
+      "item": [
+        {
+          "name": "Login ulang EMP001 (token baru)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Token baru berbeda dari token sebelumnya\", () => pm.expect(b.token).to.not.eql(pm.collectionVariables.get(\"emp1Token\")));",
+                  "pm.collectionVariables.set(\"emp1TokenNew\", b.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nip\": \"EMP001\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Token lama EMP001 tidak berlaku lagi -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"Authentication required\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "profile"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Logout EMP001 -> 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1TokenNew}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Akses dengan token yang sudah logout -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"Authentication required\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1TokenNew}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "profile"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Logout ulang -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Pesan error sesuai\", () => pm.expect(pm.response.json().message).to.include(\"Authentication required\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{emp1TokenNew}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Counter user aktif berkurang satu",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"activeUsers berkurang 1 setelah EMP001 logout\", () => {",
+                  "    const before = parseInt(pm.collectionVariables.get(\"activeUsersBefore\"), 10);",
+                  "    pm.expect(pm.response.json().activeUsers).to.eql(before - 1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/logged-in-users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "logged-in-users"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Pulihkan token EMP001 (untuk pengujian manual setelah run)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"emp1Token\", pm.response.json().token);",
+                  "pm.collectionVariables.set(\"emp1TokenUsedAt\", String(Date.now()));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Folder ini sengaja mencabut token EMP001. Request terakhir ini login ulang agar emp1Token kembali valid untuk pengujian manual.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nip\": \"EMP001\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
